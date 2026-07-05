@@ -1,0 +1,223 @@
+// GOFIT Women CRM — data model
+// Ported from the "GOFIT CRM v3" interactive prototype (see /project, /chats in repo root).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  SMM
+  SEWER
+  CUTTER
+}
+
+enum Segment {
+  VIP
+  REGULAR
+  NEW
+  DORMANT
+}
+
+enum Channel {
+  INSTAGRAM
+  SITE
+  OFFLINE
+}
+
+enum Category {
+  SPORT
+  CASUAL
+}
+
+enum OrderStatus {
+  NEW
+  PAID
+  SHIPPED
+  DELIVERED
+  RETURNED
+}
+
+enum FunnelStage {
+  CONTACT
+  CORRESPONDENCE
+  PAYMENT
+  CUTTING
+  SEWING
+  SHIPPING
+  DELIVERY_CONTROL
+}
+
+enum AwardTier {
+  GOLD
+  SILVER
+  BRONZE
+  GREEN
+  RED
+}
+
+model Employee {
+  id           String   @id @default(cuid())
+  name         String
+  role         Role
+  email        String   @unique
+  passwordHash String
+  birth        String?
+  phone        String?
+  passport     String?
+  address      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  ordersAsManager   Order[]      @relation("OrderManager")
+  ordersAsCutter    Order[]      @relation("OrderCutter")
+  ordersAsSewer     Order[]      @relation("OrderSewer")
+  productsAsCutter  Product[]    @relation("ProductCutter")
+  awardEntries      AwardEntry[]
+  tasksAssigned     Task[]
+}
+
+model Client {
+  id          String   @id @default(cuid())
+  name        String
+  phone       String
+  segment     Segment  @default(NEW)
+  channel     Channel  @default(INSTAGRAM)
+  favCategory String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orders      Order[]
+  funnelCards FunnelCard[]
+}
+
+model Product {
+  id         String   @id @default(cuid())
+  name       String
+  category   Category @default(SPORT)
+  sizesLabel String
+  price      Int
+  stock      Int      @default(0)
+  photo      String?
+  fabric     String
+  fabricUse  String
+  sewTime    String
+  cutterId   String?
+  cutter     Employee? @relation("ProductCutter", fields: [cutterId], references: [id], onDelete: SetNull)
+  sizeChartCols String?  // JSON string array of measurement column names
+  sizeChartRows String?  // JSON string of rows: [size, ...values][]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  orderItems OrderItem[]
+}
+
+model Order {
+  id            String      @id @default(cuid())
+  number        Int         @unique
+  client        Client      @relation(fields: [clientId], references: [id])
+  clientId      String
+  clientName    String
+  phone         String
+  channel       Channel     @default(INSTAGRAM)
+  status        OrderStatus @default(NEW)
+  orderDate     DateTime    @default(now())
+  sum           Int         @default(0)
+  measurements  String?
+
+  payMethod        String?
+  payTo            String?
+  shipOperator     String?
+  shipDestination  String?
+  trackNumber      String?
+  shipStatus       String?
+
+  manager    Employee? @relation("OrderManager", fields: [managerId], references: [id], onDelete: SetNull)
+  managerId  String?
+
+  cutter     Employee? @relation("OrderCutter", fields: [cutterId], references: [id], onDelete: SetNull)
+  cutterId   String?
+  cutDone    Boolean   @default(false)
+  cutDoneAt  DateTime?
+
+  sewer      Employee? @relation("OrderSewer", fields: [sewerId], references: [id], onDelete: SetNull)
+  sewerId    String?
+  takenAt    DateTime?
+  dueDays    Int       @default(14)
+  queuePos   Int?
+
+  isCustom   Boolean   @default(false)
+  defect     Boolean   @default(false)
+  deliveredAt DateTime?
+
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  items      OrderItem[]
+}
+
+model OrderItem {
+  id           String   @id @default(cuid())
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId      String
+  product      Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productId    String?
+  productName  String
+  size         String
+  qty          Int      @default(1)
+  priceAtOrder Int
+}
+
+model FunnelCard {
+  id        String      @id @default(cuid())
+  stage     FunnelStage @default(CONTACT)
+  clientName String
+  phone     String?
+  items     String
+  sum       Int         @default(0)
+  channel   Channel     @default(INSTAGRAM)
+  client    Client?     @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  clientId  String?
+  position  Int         @default(0)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  year        Int
+  month       Int
+  category    String
+  description String
+  sum         Int
+  createdAt   DateTime @default(now())
+}
+
+model Task {
+  id         String    @id @default(cuid())
+  title      String
+  assignee   String
+  employeeId String?
+  employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  dueLabel   String
+  urgent     Boolean   @default(false)
+  done       Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+}
+
+model AwardEntry {
+  id         String    @id @default(cuid())
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employeeId String
+  when       DateTime
+  label      String
+  tier       AwardTier
+  glyph      String
+  note       String?
+}
